@@ -89,24 +89,26 @@ class Handler(BaseHTTPRequestHandler):
         data = json.loads(body)
         event = data.get("event")
         payload = data.get("payload", {})
-        phone = payload.get("phoneNumber", "")
-        msg = payload.get("message", "")
+        phone = payload.get("phoneNumber", "") or payload.get("sender", "") or payload.get("from", "")
+        msg = payload.get("message", "") or payload.get("body", "") or payload.get("text", "") or payload.get("subject", "")
 
         print()
         print(f"[+] Webhook received!")
         print(f"    Event: {event}")
-        print(f"    From: {phone}")
-        print(f"    Message: {msg}")
+        print(f"    Full payload: {json.dumps(data, indent=2)}")
         print(f"    [1] Processing...")
 
-        if event == "sms:received" and phone and msg:
-            reply = ask_joker(msg)
-            if reply:
-                send_sms(phone, reply)
+        if event in ("sms:received", "sms:data-received", "mms:received", "mms:downloaded") and phone and msg:
+            if phone in ("unknown", "None", ""):
+                print(f"  [!] Sender unknown (MMS), cannot reply")
             else:
-                print("  [!] No reply from Ollama, skipping")
+                reply = ask_joker(msg)
+                if reply:
+                    send_sms(phone, reply)
+                else:
+                    print("  [!] No reply from Ollama, skipping")
         else:
-            print(f"  [!] Ignored event: {event}")
+            print(f"  [!] Ignored: event={event} phone={phone} msg={bool(msg)}")
 
         self.send_response(200)
         self.end_headers()
